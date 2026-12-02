@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reasoning Coder</title>
+<style>
+  :root{
+    --bg:#f2f8f3; --panel:#ffffff; --border:#cfe3d2; --text:#1e2b21; --muted:#5c6b60;
+    --accent:#2f9e44; --accent-light:#e6f7ea; --good:#2f9e44; --bad:#e03131; --warn:#e8890c;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background:var(--bg); color:var(--text); margin:0; padding:24px;
+    line-height:1.45;
+  }
+  h1{font-size:22px; margin:0 0 4px;}
+  h2{font-size:17px; margin:0 0 12px; border-bottom:1px solid var(--border); padding-bottom:8px;}
+  h3{font-size:14px; margin:18px 0 8px; color:var(--text);}
+  .subtitle{color:var(--muted); margin:0 0 20px; font-size:13px;}
+  .wrap{max-width:900px; margin:0 auto;}
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px 20px; margin-bottom:16px;}
+  label{display:block; font-size:13px; font-weight:600; margin-bottom:4px; color:var(--text);}
+  .hint{font-size:12px; color:var(--muted); margin:2px 0 8px;}
+  input[type=text], input[type=number], textarea{
+    width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px;
+    font-size:14px; background:#fff; color:var(--text); font-family:inherit;
+  }
+  textarea{min-height:70px; resize:vertical;}
+  .row{display:flex; gap:16px; flex-wrap:wrap;}
+  .row > div{flex:1; min-width:200px;}
+  button{
+    cursor:pointer; border:1px solid var(--border); background:#fff; color:var(--text);
+    padding:7px 12px; border-radius:6px; font-size:13px; font-weight:600;
+  }
+  button:hover{border-color:var(--accent);}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent);}
+  button.primary:hover{opacity:0.92;}
+  button.danger{color:var(--bad); border-color:var(--bad);}
+  button.small{padding:4px 9px; font-size:12px;}
+  .btn-group{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;}
+
+  .subsection{border:1px solid var(--border); border-radius:8px; padding:14px 16px; margin-bottom:14px; background:#fafbfa;}
+
+  .checklist{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:4px;}
+  .checklist label.chip{
+    display:flex; align-items:center; gap:6px; border:1px solid var(--border); border-radius:20px;
+    padding:6px 12px; font-size:13px; font-weight:500; cursor:pointer; background:#fff;
+  }
+  .checklist label.chip.checked{background:var(--accent-light); border-color:var(--accent);}
+  .checklist input{margin:0;}
+
+  .scale-buttons{display:flex; gap:6px;}
+  .scale-buttons button{min-width:38px;}
+  .scale-buttons button.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+
+  .status{font-size:13px; padding:8px 10px; border-radius:6px; margin-bottom:14px;}
+  .status.ok{background:#d3f9d8; color:#2b8a3e;}
+  .status.none{background:#fff3bf; color:#997404;}
+
+  table{width:100%; border-collapse:collapse; font-size:12px; margin-top:10px;}
+  table th, table td{border:1px solid var(--border); padding:4px 6px; text-align:left;}
+  table th{background:#f1f3f5;}
+  details summary{cursor:pointer; font-weight:600; font-size:13px; margin-bottom:6px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Reasoning Coder</h1>
+  <p class="subtitle">Data is saved automatically in this browser as you go. Export CSV / JSON backups regularly.</p>
+
+  <!-- PARTICIPANT PANEL -->
+  <div class="panel">
+    <h2>Participant</h2>
+    <div class="row">
+      <div>
+        <label>Participant ID</label>
+        <input type="text" id="participantId" placeholder="e.g. P001">
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="primary" id="loadBtn">Load / start participant</button>
+      <button class="danger" id="clearBtn">Clear this participant's data</button>
+    </div>
+    <div id="statusBox" class="status none" style="margin-top:12px;">No participant loaded.</div>
+  </div>
+
+  <div id="formArea" style="display:none;">
+
+    <!-- PARTICIPANT DETAILS -->
+    <div class="panel">
+      <h2>Participant Details</h2>
+      <div class="row">
+        <div>
+          <label>Control Participant ID</label>
+          <input type="text" id="controlParticipantId" placeholder="e.g. C001">
+          <p class="hint">This is linked to the Participant ID above, not a separate participant record.</p>
+        </div>
+        <div>
+          <label>Story Order</label>
+          <select id="storyOrder">
+            <option value="">-- select --</option>
+            <option value="high_to_control">High Preference → Control</option>
+            <option value="control_to_high">Control → High Preference</option>
+          </select>
+          <p class="hint">Only changes which story section appears first on screen. It is not part of the exported data.</p>
+        </div>
+      </div>
+      <div>
+        <label>Comments — anything the child said about AI</label>
+        <textarea id="commentsAi" placeholder="Optional notes..."></textarea>
+      </div>
+    </div>
+
+    <!-- PRE-TEST MANIPULATION (THIS CHILD) -->
+    <div class="panel">
+      <h2>Pre-test Manipulation (this child)</h2>
+      <p class="hint">Type in this child's pre-test answers here. They are a reference for deciding whether a reason matches the manipulation, and they download as their own CSV.</p>
+      <div class="row" id="pretestFields"></div>
+    </div>
+
+    <!-- STORY SECTIONS (on-screen order set by "Story Order") -->
+    <div id="storiesWrap" style="display:flex; flex-direction:column;">
+      <!-- HIGH PREFERENCE STORY (paste area + story) -->
+      <div id="storyBlock_high">
+      <div class="panel">
+        <h2>High Preference story: paste pre-test answers</h2>
+        <p class="hint">Copy a row from your sheet and paste it here in this order: favourite event 1, event 2, event 3, favourite color, outfit, food, animal, hair color, eye color (tab-separated, as copied from a spreadsheet). If you copy the header row too, columns are matched by name instead. These answers appear on the <strong>High Preference</strong> checklist boxes only. They are <strong>not</strong> included in either exported CSV.</p>
+        <textarea id="pasteOptions_high" placeholder="Paste here..."></textarea>
+        <div class="btn-group">
+          <button class="primary" id="pasteApplyBtn_high" type="button">Use as checklist options</button>
+          <button id="pasteClearBtn_high" type="button">Clear pasted options</button>
+        </div>
+        <div id="pasteStatus_high" class="hint" style="margin-top:8px;"></div>
+        <div id="pastePreview_high" class="hint"></div>
+      </div>
+      <div class="panel" id="storyPanel_high"></div>
+      </div>
+
+      <!-- LOW PREFERENCE / CONTROL STORY (paste area + story) -->
+      <div id="storyBlock_low">
+      <div class="panel">
+        <h2>Control story: paste pre-test answers</h2>
+        <p class="hint">Paste the <strong>control</strong> story's answers here, in the same order (they are separate from the High Preference story's). These answers appear on the <strong>control</strong> checklist boxes only. They are <strong>not</strong> included in either exported CSV.</p>
+        <textarea id="pasteOptions_low" placeholder="Paste here..."></textarea>
+        <div class="btn-group">
+          <button class="primary" id="pasteApplyBtn_low" type="button">Use as checklist options</button>
+          <button id="pasteClearBtn_low" type="button">Clear pasted options</button>
+        </div>
+        <div id="pasteStatus_low" class="hint" style="margin-top:8px;"></div>
+        <div id="pastePreview_low" class="hint"></div>
+      </div>
+      <div class="panel" id="storyPanel_low"></div>
+      </div>
+    </div>
+
+    <!-- REVIEW -->
+    <div class="panel">
+      <h2>Review this participant's data</h2>
+      <details>
+        <summary>Show summary table</summary>
+        <div id="reviewTable"></div>
+      </details>
+    </div>
+
+  </div>
+
+  <!-- SAVED PARTICIPANTS -->
+  <div class="panel">
+    <h2>Participants saved in this browser</h2>
+    <p class="hint">If a participant you expect isn't listed here, you're likely viewing this tool from a different browser/file copy than the one you entered that data in. Always use the same published link (GitHub Pages URL) to keep everything in one place.</p>
+    <div id="savedParticipantsBox"></div>
+  </div>
+
+  <!-- EXPORT PANEL -->
+  <div class="panel">
+    <h2>Export</h2>
+    <p class="hint">Two separate CSV files: the reasoning data, and the pre-test manipulation data (one row per participant).</p>
+    <label>Reasoning data (everything except pre-test manipulation)</label>
+    <div class="btn-group" style="margin-bottom:14px;">
+      <button id="exportCurrentBtn">This participant (CSV)</button>
+      <button id="exportAllBtn">ALL participants (CSV)</button>
+    </div>
+    <label>Pre-test manipulation data</label>
+    <div class="btn-group" style="margin-bottom:14px;">
+      <button id="exportPretestCurrentBtn">This participant (CSV)</button>
+      <button id="exportPretestAllBtn">ALL participants (CSV)</button>
+    </div>
+    <label>Backup</label>
+    <div class="btn-group">
+      <button id="downloadBackupBtn">Download full backup (JSON)</button>
+      <label class="small" style="display:inline-block;">
+        <input type="file" id="restoreFile" accept="application/json" style="display:none;">
+        <button id="restoreBtn" type="button">Restore from backup</button>
+      </label>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const STORAGE_KEY = "reasoning_coder_v1";
+
+// ============================================================================
+// REASON TYPE CHECKLISTS. "key" is the exact CSV column name for that item;
+// "label" is what's shown on screen. Add more items any time by adding to
+// these arrays — the UI and CSV export pick up new items automatically.
+// ============================================================================
+const PLOT_ITEMS = [
+  { label: "Favourite event 1", key: "favourite_event1" },
+  { label: "Favourite event 2", key: "favourite_event2" },
+  { label: "Favourite event 3", key: "favourite_event3" }
+];
+const CHARACTER_ITEMS = [
+  { label: "Favourite color", key: "favourite_color" },
+  { label: "Favourite outfit", key: "favourite_outfit" },
+  { label: "Favourite food", key: "favourite_food" },
+  { label: "Favourite animal", key: "favourite_animal" },
+  { label: "Hair color", key: "hair_color" },
+  { label: "Eye color", key: "eye_color" }
+];
+const ALL_ITEMS = [...PLOT_ITEMS, ...CHARACTER_ITEMS];
+
+const STORIES = [
+  // showChecklist  = show the Plot/Character checklist on screen (both stories)
+  // scoreRelevance = write relevance rows to the CSV (high preference only). The control checklist is for marking only.
+  { key: "high", label: "High Preference Story", condition: "high_preference", scoreRelevance: true, showChecklist: true, optionsField: "displayOptions" },
+  { key: "low", label: "Low Preference / Control Story", condition: "control", scoreRelevance: false, showChecklist: true, optionsField: "displayOptionsControl" }
+];
+
+function blankReasonGroup(){
+  return { totalReasons: null, checks: {} }; // checks[itemKey] = true/false
+}
+function blankStory(){
+  return {
+    positive: blankReasonGroup(),
+    negative: blankReasonGroup(),
+    enjoyment: null,
+    characterSimilarity: null,
+    sharedThingsEnjoyment: null, // Yes/No asked with the enjoyment rating (true = Yes, false = No, null = not answered)
+    sharedThingsSimilarity: null // Yes/No asked with the character similarity rating
+  };
+}
+function blankParticipant(){
+  return {
+    controlParticipantId: "",
+    commentsAi: "",
+    storyOrder: "",        // on-screen order only: "" / "high_to_control" / "control_to_high" (never exported)
+    displayOptions: {},        // pasted answers for the HIGH PREFERENCE checklist, shown on screen only (never exported)
+    displayOptionsControl: {}, // pasted answers for the CONTROL checklist, shown on screen only (never exported)
+    stories: { high: blankStory(), low: blankStory() }
+  };
+}
+
+// Fills in any missing fields on a participant record using current defaults, and
+// migrates data saved under older versions of this tool (e.g. separate plotChecks /
+// characterChecks objects) into the current single "checks" object shape.
+function normalizeParticipant(data){
+  const base = blankParticipant();
+  const merged = Object.assign({}, base, data || {});
+  // Migrate the old field name for control ID, if present
+  if(!merged.controlParticipantId && data && data.controlId){
+    merged.controlParticipantId = data.controlId;
+  }
+  merged.stories = merged.stories || {};
+  STORIES.forEach(({key}) => {
+    const story = Object.assign({}, blankStory(), merged.stories[key] || {});
+    if(story.sharedThings !== undefined){
+      if(story.sharedThingsEnjoyment === null) story.sharedThingsEnjoyment = story.sharedThings;
+      delete story.sharedThings;
+    }
+    ["positive", "negative"].forEach(groupKey => {
+      const incoming = story[groupKey] || {};
+      const group = Object.assign({}, blankReasonGroup(), incoming);
+      group.checks = Object.assign(
+        {},
+        incoming.plotChecks || {},
+        incoming.characterChecks || {},
+        incoming.checks || {}
+      );
+      story[groupKey] = group;
+    });
+    merged.stories[key] = story;
+  });
+  return merged;
+}
+
+function loadAllData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }catch(e){ return {}; }
+}
+function saveAllData(all){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+}
+
+// Pre-test manipulation answers (hair color, eye color, ...) per participant ID.
+// Stored separately from the scoring data.
+const PRETEST_STORAGE_KEY = "reasoning_coder_pretest_v1";
+function loadPretest(){
+  try{
+    const raw = localStorage.getItem(PRETEST_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }catch(e){ return {}; }
+}
+function savePretest(){
+  localStorage.setItem(PRETEST_STORAGE_KEY, JSON.stringify(pretestData));
+}
+let pretestData = loadPretest();
+
+let allData = loadAllData();
+let currentId = null;
+let current = null;
+
+const $ = id => document.getElementById(id);
+
+function setStatus(msg, ok){
+  const box = $("statusBox");
+  box.textContent = msg;
+  box.className = "status " + (ok ? "ok" : "none");
+}
+
+function saveCurrent(){
+  if(!currentId) return;
+  allData[currentId] = current;
+  saveAllData(allData);
+}
+
+function resetPasteInputs(){
+  STORIES.forEach(({key}) => {
+    $(`pasteOptions_${key}`).value = "";
+    $(`pasteStatus_${key}`).textContent = "";
+  });
+}
+
+function loadParticipant(){
+  const id = $("participantId").value.trim();
+  if(!id){ alert("Enter a Participant ID first."); return; }
+  currentId = id;
+  if(allData[id]){
+    current = normalizeParticipant(allData[id]);
+    allData[id] = current;
+    saveAllData(allData);
+    setStatus(`Loaded existing data for "${id}".`, true);
+  }else{
+    current = blankParticipant();
+    allData[id] = current;
+    saveAllData(allData);
+    setStatus(`Started new record for "${id}".`, true);
+  }
+  $("controlParticipantId").value = current.controlParticipantId || "";
+  $("commentsAi").value = current.commentsAi || "";
+  $("storyOrder").value = current.storyOrder || "";
+  resetPasteInputs();
+  $("formArea").style.display = "block";
+  renderAll();
+}
+
+function clearParticipant(){
+  if(!currentId){ alert("Load a participant first."); return; }
+  if(!confirm(`Clear all data for participant "${currentId}"? This cannot be undone.`)) return;
+  current = blankParticipant();
+  allData[currentId] = current;
+  saveAllData(allData);
+  $("controlParticipantId").value = "";
+  $("commentsAi").value = "";
+  $("storyOrder").value = "";
+  resetPasteInputs();
+  renderAll();
+  setStatus(`Cleared data for "${currentId}".`, true);
+}
+
+$("loadBtn").addEventListener("click", loadParticipant);
+$("clearBtn").addEventListener("click", clearParticipant);
+$("controlParticipantId").addEventListener("input", () => {
+  if(!current) return;
+  current.controlParticipantId = $("controlParticipantId").value;
+  saveCurrent();
+});
+$("commentsAi").addEventListener("input", () => {
+  if(!current) return;
+  current.commentsAi = $("commentsAi").value;
+  saveCurrent();
+});
+
+// ---- Rendering a reasons group (Positive or Negative) — no sums/formulas shown ----
+function renderReasonGroup(groupLabel, group, showChecklist, markerOnly, storyKey){
+  const wrap = document.createElement("div");
+  wrap.className = "subsection";
+
+  const title = document.createElement("h3");
+  title.textContent = groupLabel;
+  wrap.appendChild(title);
+
+  const totalLabel = document.createElement("label");
+  totalLabel.textContent = "Total Number of Reasons";
+  wrap.appendChild(totalLabel);
+  const totalInput = document.createElement("input");
+  totalInput.type = "number";
+  totalInput.min = "0";
+  totalInput.value = group.totalReasons === null ? "" : group.totalReasons;
+  totalInput.style.marginBottom = "10px";
+  totalInput.onchange = () => {
+    group.totalReasons = totalInput.value === "" ? null : parseInt(totalInput.value, 10);
+    saveCurrent();
+  };
+  wrap.appendChild(totalInput);
+
+  if(!showChecklist){
+    return wrap;
+  }
+
+  const chipHint = document.createElement("p");
+  chipHint.className = "hint";
+  chipHint.textContent = markerOnly
+    ? "Each box shows the answers you pasted for the control story above. For marking only: boxes checked here are not included in the exported data."
+    : "Each box shows the answers you pasted for this story above (or this child's pre-test answer typed in the Pre-test Manipulation panel).";
+  wrap.appendChild(chipHint);
+
+  const plotLabel = document.createElement("label");
+  plotLabel.textContent = "Plot Reasons";
+  wrap.appendChild(plotLabel);
+  const plotList = document.createElement("div");
+  plotList.className = "checklist";
+  PLOT_ITEMS.forEach(item => {
+    plotList.appendChild(renderCheckChip(chipLabel(item, storyKey), !!group.checks[item.key], (checked) => {
+      group.checks[item.key] = checked;
+      saveCurrent();
+    }));
+  });
+  wrap.appendChild(plotList);
+
+  const charLabel = document.createElement("label");
+  charLabel.textContent = "Character Reasons";
+  charLabel.style.marginTop = "10px";
+  wrap.appendChild(charLabel);
+  const charList = document.createElement("div");
+  charList.className = "checklist";
+  CHARACTER_ITEMS.forEach(item => {
+    charList.appendChild(renderCheckChip(chipLabel(item, storyKey), !!group.checks[item.key], (checked) => {
+      group.checks[item.key] = checked;
+      saveCurrent();
+    }));
+  });
+  wrap.appendChild(charList);
+
+  return wrap;
+}
+
+// "Favourite color" -> "Favourite color: Green" once the child's pre-test answer has been typed in
+function chipLabel(item, storyKey){
+  const story = STORIES.find(x => x.key === storyKey) || STORIES[0];
+  const pasted = (((current && current[story.optionsField]) || {})[item.key] || "").trim();
+  // The typed "Pre-test Manipulation (this child)" panel is the High Preference story's; the control story never borrows it
+  const typed = story.key === "low" ? "" : ((pretestData[currentId] || {})[item.key] || "").trim();
+  const val = pasted || typed;
+  return val ? `${item.label}: ${val}` : item.label;
+}
+
+function renderCheckChip(labelText, checked, onToggle){
+  const label = document.createElement("label");
+  label.className = "chip" + (checked ? " checked" : "");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = checked;
+  label.appendChild(input);
+  label.appendChild(document.createTextNode(" " + labelText));
+  input.onchange = () => {
+    label.classList.toggle("checked", input.checked);
+    onToggle(input.checked);
+  };
+  return label;
+}
+
+// Yes / No question; click the selected answer again to clear it
+function renderYesNo(questionText, value, onChange){
+  const wrap = document.createElement("div");
+  wrap.style.marginTop = "12px";
+  const q = document.createElement("label");
+  q.textContent = questionText;
+  wrap.appendChild(q);
+  const btns = document.createElement("div");
+  btns.className = "scale-buttons";
+  [{label: "Yes", v: true}, {label: "No", v: false}].forEach(opt => {
+    const b = document.createElement("button");
+    b.className = "small" + (value === opt.v ? " active" : "");
+    b.textContent = opt.label;
+    b.onclick = () => onChange(value === opt.v ? null : opt.v);
+    btns.appendChild(b);
+  });
+  wrap.appendChild(btns);
+  return wrap;
+}
+
+function renderScaleButtons(value, max, onSelect){
+  const wrap = document.createElement("div");
+  wrap.className = "scale-buttons";
+  for(let i = 1; i <= max; i++){
+    const b = document.createElement("button");
+    b.className = "small" + (value === i ? " active" : "");
+    b.textContent = i;
+    b.onclick = () => onSelect(i);
+    wrap.appendChild(b);
+  }
+  return wrap;
+}
+
+// ---- Rendering a full story panel ----
+function renderStoryPanel(storyKey, storyLabel, showChecklist, markerOnly){
+  const panel = $(`storyPanel_${storyKey}`);
+  panel.innerHTML = `<h2>${storyLabel}</h2>`;
+  const story = current.stories[storyKey];
+
+  const scoresRow = document.createElement("div");
+  scoresRow.className = "row";
+  scoresRow.style.marginBottom = "18px";
+
+  const enjoyDiv = document.createElement("div");
+  const enjoyLabel = document.createElement("label");
+  enjoyLabel.textContent = "Story Enjoyment (out of 5)";
+  enjoyDiv.appendChild(enjoyLabel);
+  enjoyDiv.appendChild(renderScaleButtons(story.enjoyment, 5, (v) => {
+    story.enjoyment = v;
+    saveCurrent(); renderAll();
+  }));
+  enjoyDiv.appendChild(renderYesNo(
+    "Did the child say they like this story because they share the same things with the character (e.g., interests, appearance, experiences)?",
+    story.sharedThingsEnjoyment,
+    (v) => { story.sharedThingsEnjoyment = v; saveCurrent(); renderAll(); }
+  ));
+  scoresRow.appendChild(enjoyDiv);
+
+  const simDiv = document.createElement("div");
+  const simLabel = document.createElement("label");
+  simLabel.textContent = "Character Similarity (out of 5)";
+  simDiv.appendChild(simLabel);
+  simDiv.appendChild(renderScaleButtons(story.characterSimilarity, 5, (v) => {
+    story.characterSimilarity = v;
+    saveCurrent(); renderAll();
+  }));
+  simDiv.appendChild(renderYesNo(
+    "Did the child say they feel similar to the character because they share the same things (e.g., interests, appearance, experiences)?",
+    story.sharedThingsSimilarity,
+    (v) => { story.sharedThingsSimilarity = v; saveCurrent(); renderAll(); }
+  ));
+  scoresRow.appendChild(simDiv);
+
+  panel.appendChild(scoresRow);
+
+  panel.appendChild(renderReasonGroup("Positive Reasons", story.positive, showChecklist, markerOnly, storyKey));
+  panel.appendChild(renderReasonGroup("Negative Reasons", story.negative, showChecklist, markerOnly, storyKey));
+}
+
+// ---- Review (raw entries only, no computed sums) ----
+function renderReview(){
+  const rows = [["Field", "Value"]];
+  rows.push(["Participant ID", currentId]);
+  rows.push(["Control Participant ID", current.controlParticipantId]);
+  rows.push(["Comments (AI)", current.commentsAi]);
+  const pre = pretestData[currentId] || {};
+  rows.push(["Pre-test manipulation", ALL_ITEMS.filter(i => pre[i.key]).map(i => `${i.label}: ${pre[i.key]}`).join("; ") || "(none)"]);
+  STORIES.forEach(({key, label, scoreRelevance}) => {
+    const s = current.stories[key];
+    rows.push([`${label} — Enjoyment / Character Similarity`, `${s.enjoyment ?? ""} / ${s.characterSimilarity ?? ""}`]);
+    const ynText = v => v === true ? "Yes" : (v === false ? "No" : "");
+    rows.push([`${label} — Enjoyment: because shares same things`, ynText(s.sharedThingsEnjoyment)]);
+    rows.push([`${label} — Similarity: because shares same things`, ynText(s.sharedThingsSimilarity)]);
+    ["positive","negative"].forEach(groupKey => {
+      const g = s[groupKey];
+      rows.push([`${label} — ${groupKey} total entered`, g.totalReasons ?? ""]);
+      if(scoreRelevance){
+        const checkedItems = ALL_ITEMS.filter(item => g.checks[item.key]).map(item => item.label);
+        rows.push([`${label} — ${groupKey} items checked`, checkedItems.join(", ") || "(none)"]);
+      }
+    });
+  });
+
+  const table = document.createElement("table");
+  rows.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    r.forEach(c => {
+      const cell = document.createElement(i === 0 ? "th" : "td");
+      cell.textContent = c;
+      tr.appendChild(cell);
+    });
+    table.appendChild(tr);
+  });
+  $("reviewTable").innerHTML = "";
+  $("reviewTable").appendChild(table);
+}
+
+// ---- Saved participants ----
+function csvEscapeHtml(s){
+  const div = document.createElement("div");
+  div.textContent = s;
+  return div.innerHTML;
+}
+function renderSavedParticipants(){
+  const box = $("savedParticipantsBox");
+  const ids = Object.keys(allData);
+  if(ids.length === 0){
+    box.innerHTML = "<em>No participants saved yet.</em>";
+    return;
+  }
+  box.innerHTML = `<p style="margin:0 0 8px;"><strong>${ids.length}</strong> participant(s) saved: ${ids.map(id => csvEscapeHtml(id)).join(", ")}</p>`;
+}
+
+function renderPretestPanel(){
+  const box = $("pretestFields");
+  box.innerHTML = "";
+  if(!currentId) return;
+  const entry = pretestData[currentId] || {};
+  ALL_ITEMS.forEach(item => {
+    const d = document.createElement("div");
+    const l = document.createElement("label");
+    l.textContent = item.label;
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.value = entry[item.key] || "";
+    inp.oninput = () => {
+      if(!pretestData[currentId]) pretestData[currentId] = {};
+      pretestData[currentId][item.key] = inp.value;
+      savePretest();
+      renderStories();   // chips in the High Preference scoring show what you type
+      renderReview();
+    };
+    d.appendChild(l);
+    d.appendChild(inp);
+    box.appendChild(d);
+  });
+}
+
+function renderStories(){
+  if(!current) return;
+  STORIES.forEach(({key, label, scoreRelevance, showChecklist}) => renderStoryPanel(key, label, showChecklist, !scoreRelevance));
+  applyStoryOrder();
+}
+
+// Screen order only. STORIES (used by the exports) is never reordered.
+function applyStoryOrder(){
+  const order = current.storyOrder === "control_to_high" ? ["low", "high"] : ["high", "low"];
+  order.forEach((k, i) => { $(`storyBlock_${k}`).style.order = i; });
+}
+
+$("storyOrder").addEventListener("change", () => {
+  if(!current) return;
+  current.storyOrder = $("storyOrder").value;
+  saveCurrent();
+  applyStoryOrder();
+});
+
+// ---- Paste pre-test answers (display only) ----
+const PASTE_ORDER = ["favourite_event1", "favourite_event2", "favourite_event3", "favourite_color",
+  "favourite_outfit", "favourite_food", "favourite_animal", "hair_color", "eye_color"];
+
+// Match a pasted column header such as "fav color" / "Hair Colour" / "Event 2" to an item key
+function keyFromHeader(h){
+  const n = h.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  if(!n) return null;
+  if(n.includes("hair")) return "hair_color";
+  if(n.includes("eye")) return "eye_color";
+  if(n.includes("event")){ const m = n.match(/[123]/); return m ? "favourite_event" + m[0] : null; }
+  if(n.includes("outfit")) return "favourite_outfit";
+  if(n.includes("food")) return "favourite_food";
+  if(n.includes("animal")) return "favourite_animal";
+  if(n.includes("colo")) return "favourite_color";
+  return null;
+}
+
+function parsePastedOptions(text){
+  const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim() !== "");
+  const result = {};
+  const fillPositional = cells => {
+    cells.forEach((c, i) => { const v = c.trim(); if(i < PASTE_ORDER.length && v) result[PASTE_ORDER[i]] = v; });
+  };
+  if(lines.length === 0) return result;
+
+  if(lines.some(l => l.includes("\t"))){
+    const rows = lines.map(l => l.split("\t"));
+    if(rows.length >= 2){
+      const mapped = rows[0].map(keyFromHeader);
+      if(mapped.filter(Boolean).length >= 2){          // first row is a header row
+        rows[1].forEach((cell, i) => { const v = cell.trim(); if(mapped[i] && v) result[mapped[i]] = v; });
+        return result;
+      }
+    }
+    fillPositional(rows[0]);
+    return result;
+  }
+  if(lines.length > 1){ fillPositional(lines); return result; }   // one value per line
+  fillPositional(lines[0].split(","));                            // single line, comma-separated
+  return result;
+}
+
+function renderPastePreview(){
+  STORIES.forEach(({key, optionsField}) => {
+    const box = $(`pastePreview_${key}`);
+    box.innerHTML = "";
+    const opts = (current && current[optionsField]) || {};
+    const shown = ALL_ITEMS.filter(item => (opts[item.key] || "").trim() !== "");
+    if(shown.length === 0) return;
+    const p = document.createElement("div");
+    p.textContent = "Pasted options: " + shown.map(item => `${item.label} = ${opts[item.key]}`).join("; ");
+    box.appendChild(p);
+  });
+}
+
+STORIES.forEach(({key, label, optionsField}) => {
+  $(`pasteApplyBtn_${key}`).addEventListener("click", () => {
+    if(!current) return;
+    const vals = parsePastedOptions($(`pasteOptions_${key}`).value);
+    const n = Object.keys(vals).length;
+    if(n === 0){
+      $(`pasteStatus_${key}`).textContent = "Nothing to use yet. Paste a row from your sheet first.";
+      return;
+    }
+    current[optionsField] = Object.assign({}, current[optionsField] || {}, vals);
+    saveCurrent();
+    $(`pasteOptions_${key}`).value = "";
+    $(`pasteStatus_${key}`).textContent = `Added ${n} of ${PASTE_ORDER.length} options to the ${label} checklist.`;
+    renderStories();
+    renderPastePreview();
+  });
+
+  $(`pasteClearBtn_${key}`).addEventListener("click", () => {
+    if(!current) return;
+    current[optionsField] = {};
+    saveCurrent();
+    $(`pasteOptions_${key}`).value = "";
+    $(`pasteStatus_${key}`).textContent = "Cleared pasted options.";
+    renderStories();
+    renderPastePreview();
+  });
+});
+
+function renderAll(){
+  renderSavedParticipants();
+  if(!current) return;
+  renderPretestPanel();
+  renderStories();
+  renderPastePreview();
+  renderReview();
+}
+
+renderSavedParticipants();
+
+// ---- CSV export: long/vertical format, one row per participant × story × valence ----
+function csvEscape(val){
+  if(val === undefined || val === null) return "";
+  const s = String(val);
+  if(s.includes(",") || s.includes('"') || s.includes("\n")){
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+// Yes -> 1, No -> 0, unanswered -> blank
+function yn(v){ return v === true ? 1 : (v === false ? 0 : ""); }
+
+// Long-form export: ONE MEASUREMENT PER ROW, in the same shape as the meaning data
+// (participant_id, ..., condition, ..., question_type, value).
+//   - story-level measures (enjoyment, similarity, and their Yes/No follow-ups) have a blank valence
+//   - count / proportion / checklist measures carry valence = positive or negative
+//   - relevance measures are only written for the high preference story (not scored for control)
+//   - comments_ai is participant-level, so condition and valence are blank
+function participantToLongRows(id, data){
+  const rows = [];
+  const add = (condition, valence, question_type, value) => {
+    rows.push({
+      participant_id: id,
+      control_participant_id: data.controlParticipantId || "",
+      condition: condition,
+      valence: valence,
+      question_type: question_type,
+      value: value === null || value === undefined ? "" : value
+    });
+  };
+
+  STORIES.forEach(({key: storyKey, condition, scoreRelevance}) => {
+    const story = data.stories[storyKey];
+
+    // Story-level measures
+    add(condition, "", "enjoyment", story.enjoyment);
+    add(condition, "", "enjoyment_shared_things", yn(story.sharedThingsEnjoyment));
+    add(condition, "", "similarity", story.characterSimilarity);
+    add(condition, "", "similarity_shared_things", yn(story.sharedThingsSimilarity));
+
+    // Valence-level measures
+    [["positive", story.positive], ["negative", story.negative]].forEach(([valence, group]) => {
+      const total = group.totalReasons;
+      add(condition, valence, "total_count", total);
+
+      if(scoreRelevance){
+        const relevant = ALL_ITEMS.filter(item => group.checks[item.key]).length;
+        const irrelevant = total === null ? "" : Math.max(total - relevant, 0);
+        const hasTotal = total !== null && total > 0;
+        add(condition, valence, "relevant_count", relevant);
+        add(condition, valence, "irrelevant_count", irrelevant);
+        add(condition, valence, "relevant_proportion", hasTotal ? (relevant / total).toFixed(2) : "");
+        add(condition, valence, "irrelevant_proportion", hasTotal ? (irrelevant / total).toFixed(2) : "");
+        ALL_ITEMS.forEach(item => add(condition, valence, item.key, group.checks[item.key] ? 1 : 0));
+      }
+    });
+  });
+
+  add("", "", "comments_ai", data.commentsAi || "");
+  return rows;
+}
+
+// One row per participant: participant_id plus one column per pre-test item.
+function pretestRowFor(id){
+  const pre = pretestData[id] || {};
+  const row = { participant_id: id };
+  ALL_ITEMS.forEach(item => { row[item.key] = pre[item.key] || ""; });
+  return row;
+}
+
+function rowsToCsv(rows){
+  if(rows.length === 0) return "";
+  const headers = Object.keys(rows[0]);
+  const lines = [headers.map(csvEscape).join(",")];
+  rows.forEach(r => {
+    lines.push(headers.map(h => csvEscape(r[h])).join(","));
+  });
+  return lines.join("\n");
+}
+
+function downloadText(filename, text, mime){
+  const blob = new Blob([text], {type: mime || "text/plain"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+$("exportCurrentBtn").addEventListener("click", () => {
+  if(!currentId){ alert("Load a participant first."); return; }
+  const rows = participantToLongRows(currentId, current);
+  const csv = rowsToCsv(rows);
+  downloadText(`${currentId}_reasoning_data.csv`, csv, "text/csv");
+});
+
+$("exportAllBtn").addEventListener("click", () => {
+  const ids = Object.keys(allData);
+  if(ids.length === 0){ alert("No participant data saved yet."); return; }
+  const rows = ids.flatMap(id => participantToLongRows(id, allData[id]));
+  const csv = rowsToCsv(rows);
+  downloadText("all_participants_reasoning_data.csv", csv, "text/csv");
+});
+
+$("exportPretestCurrentBtn").addEventListener("click", () => {
+  if(!currentId){ alert("Load a participant first."); return; }
+  downloadText(`${currentId}_pretest_manipulation.csv`, rowsToCsv([pretestRowFor(currentId)]), "text/csv");
+});
+
+$("exportPretestAllBtn").addEventListener("click", () => {
+  // Everyone who has scoring data OR pre-test answers
+  const ids = Array.from(new Set([...Object.keys(allData), ...Object.keys(pretestData)]));
+  if(ids.length === 0){ alert("No pre-test manipulation data saved yet."); return; }
+  downloadText("all_participants_pretest_manipulation.csv", rowsToCsv(ids.map(pretestRowFor)), "text/csv");
+});
+
+$("downloadBackupBtn").addEventListener("click", () => {
+  const json = JSON.stringify({ __format: 2, participants: allData, pretest: pretestData }, null, 2);
+  downloadText(`reasoning_coder_backup_${Date.now()}.json`, json, "application/json");
+});
+
+$("restoreBtn").addEventListener("click", () => $("restoreFile").click());
+$("restoreFile").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try{
+      const parsed = JSON.parse(evt.target.result);
+      // New backups hold {participants, pretest}; older backups are just the participants object.
+      const isV2 = parsed && parsed.__format === 2;
+      const restored = isV2 ? (parsed.participants || {}) : parsed;
+      if(!confirm("Restore from backup will merge into existing browser data (existing participants with the same ID will be overwritten). Continue?")) return;
+      if(isV2){
+        pretestData = Object.assign({}, pretestData, parsed.pretest || {});
+        savePretest();
+      }
+      Object.keys(restored).forEach(id => { restored[id] = normalizeParticipant(restored[id]); });
+      allData = Object.assign({}, allData, restored);
+      saveAllData(allData);
+      alert("Restore complete.");
+      if(currentId && allData[currentId]){
+        current = allData[currentId];
+      }
+      renderAll();
+    }catch(err){
+      alert("Could not read that file as valid JSON backup.");
+    }
+  };
+  reader.readAsText(file);
+});
+</script>
+</body>
+</html>
